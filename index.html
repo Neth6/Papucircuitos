@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>De 1 MHz a 1 Hz</title>
+<meta name="description" content="Proyecto 2 del Taller Arduino (UMSA), sin microcontrolador: un 555, un Trigger de Schmitt y tres DS8629 convierten 1 MHz en 1 Hz y cuentan de 00 a 99 en dos displays.">
+<meta property="og:title" content="De un millón de pulsos a un segundo exacto">
+<meta property="og:description" content="Divisor de frecuencia 1 MHz → 1 Hz con contador 00–99. Taller Arduino · Proyecto 2 · UMSA.">
+<meta name="theme-color" content="#00474c">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2300474c'/%3E%3Cpath d='M8 40h10V22h10v18h10V22h10v18h8' fill='none' stroke='%23ff3b2f' stroke-width='5' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,600..900&family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: informe de laboratorio convertido en sitio de proyecto, claro y técnico, con el taller de fondo.
+   IDEA: la página se comporta como el banco de pruebas: cadena de chips en protoboard, pantalla de osciloscopio y displays de 7 segmentos.
+   PICTURE: la cadena 555 → 7414 → tres ÷100 → 4029 → 4511 → dos displays que cuentan segundos de verdad.
+   COLOUR and TYPE: verde azulado dominante, blanco protoboard de apoyo, rojo LED/display como acento; IBM Plex Sans + Plex Mono para lecturas.
+   LAYOUT: portada a todo el ancho, secciones en columna de 1240px; todo se apila bajo 600px. */
+:root{color-scheme:light dark;--bg:light-dark(#f4f6f3,#0c1415);--card:light-dark(#ffffff,#132022);--ink:light-dark(#0f1f1f,#e4eeec);--mute:light-dark(#4c5f5e,#9db3b0);--line:light-dark(#d6dfdc,#24393b);--teal:#00838a;--deep:#00474c;--led:#ff3b2f;--chip:#1c2124;--pin:#b9c1c4}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{line-height:1.05;text-wrap:balance;margin:0 0 .5em;font-family:"Archivo","IBM Plex Sans",sans-serif;font-stretch:112%;font-weight:800}h2{font-size:clamp(30px,4.4vw,46px)}h3{font-size:20px;font-weight:700;font-stretch:104%}
+p{max-width:68ch}a{color:var(--teal)}
+.band{padding:clamp(28px,4vw,64px) max(5vw,16px)}.wrap{max-width:1240px;margin:0 auto}
+.fig{position:relative;min-height:340px}.fig>svg,.fig>canvas{position:absolute;inset:0;width:100%;height:100%}
+pre,.scroll{overflow-x:auto}.scroll a{flex:none}code{overflow-wrap:anywhere}html{scroll-padding-top:72px;scroll-behavior:smooth}
+.lede{font-size:18px;color:var(--mute)}.note{font-size:13px;color:var(--mute)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px 24px}
+select,button,input{font:inherit;font-size:16px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 14px}
+button{cursor:pointer;font-weight:500}button.on{background:var(--teal);border-color:var(--teal);color:#fff}
+select:focus-visible,button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid #ff3b2f99;outline-offset:2px}
+table{width:100%;border-collapse:collapse;background:var(--card);border-radius:12px;overflow:hidden}
+th,td{padding:11px 14px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font-weight:600;font-size:14px;background:light-dark(#dfe8e6,#182728)}
+td.n,th.n{text-align:right;white-space:nowrap;font-family:"IBM Plex Mono",monospace}
+.seven{display:inline-flex;gap:6px;background:#140806;border-radius:8px;padding:10px;box-shadow:inset 0 0 0 2px #2a1210}
+.seven svg{width:var(--dw,34px);height:auto;display:block}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+.js .rv{opacity:0;transform:translateY(18px);transition:opacity .7s ease,transform .7s cubic-bezier(.2,.7,.2,1)}.js .rv.in{opacity:1;transform:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body id="top">
+
+<style>
+nav{position:relative;z-index:5;background:var(--deep);color:#e9f5f4}.prog{position:absolute;left:0;bottom:0;height:3px;width:0;background:linear-gradient(90deg,#5fe0d6,var(--led))}
+nav b{font-family:"Archivo",sans-serif;font-stretch:112%}
+nav .wrap{display:flex;gap:6px;align-items:center;padding:10px max(5vw,16px)}
+nav b{margin-right:auto;font-weight:600;white-space:nowrap}
+nav .scroll{display:flex;gap:2px}
+nav a{color:#d3ecea;text-decoration:none;padding:10px 10px;border-radius:8px;white-space:nowrap;font-size:15px}
+nav a:hover,nav a:focus-visible{background:#ffffff1f;color:#fff;outline:none}
+@media(min-width:900px){nav{position:sticky;top:0}}
+@media(max-width:1240px){nav .wrap{flex-direction:column;align-items:stretch;gap:0}nav b{padding:4px 0}}
+</style>
+<nav><div class="wrap"><b>Proyecto 2 · Divisor de frecuencia</b>
+<div class="scroll"><a href="#proyecto">Proyecto</a><a href="#teoria">Teoría</a><a href="#esquema">Esquema</a><a href="#montaje">Montaje</a><a href="#circuito">Circuito</a><a href="#simulador">Simulador</a><a href="#banco">Banco</a><a href="#glosario">Glosario</a><a href="#resultados">Resultados</a><a href="#equipo">Equipo</a></div></div><div class="prog" id="prog"></div></nav>
+
+<style>
+.hero{position:relative;overflow:hidden;background:radial-gradient(ellipse 55% 60% at 88% 62%,#ff3b2f26,transparent 62%),radial-gradient(ellipse 70% 60% at 8% 0%,#00a3ab55,transparent 60%),linear-gradient(165deg,#00545a,#002a2e 78%);color:#f1faf9}
+.hero h1{font-size:clamp(38px,6vw,76px);max-width:19ch;margin-bottom:.3em}
+.hero .lede{color:#bfe0dd;max-width:62ch}
+.kick{display:inline-block;background:#ffffff1a;border:1px solid #ffffff33;padding:4px 12px;border-radius:99px;font-size:14px;margin-bottom:18px}
+.board{position:relative;margin:40px 0 26px;border-radius:20px;padding:34px clamp(10px,2vw,26px) 30px;background:radial-gradient(circle at 1px 1px,#ffffff26 1.3px,transparent 1.8px) 0 0/18px 18px,linear-gradient(180deg,#0e3236,#092124);border:1px solid #ffffff1c;box-shadow:inset 0 1px 0 #ffffff1a,0 30px 60px #0007}
+.rail{position:absolute;left:22px;right:22px;border-top:2px solid}.rail.p{top:14px;border-color:#ff5a4c99}.rail.g{bottom:14px;border-color:#4fa3ff99}
+.rail span{position:absolute;left:0;top:-9px;padding:0 6px;background:#0d2f33;font:500 11px "IBM Plex Mono",monospace;color:#cfe6e3}.rail.g span{background:#09222500;top:-9px;background:#0a2427}
+.cw{position:relative}
+.chain{position:relative;z-index:1;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:10px;list-style:none;padding:0;margin:0}
+.node{display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center}
+.wave{width:86%;height:28px;display:block;overflow:visible}.wave path{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round;filter:drop-shadow(0 0 3px currentColor)}
+.pkg{height:112px;display:grid;place-items:center;width:100%}
+.freq{font:600 clamp(13px,1.4vw,17px)/1.1 "IBM Plex Mono",monospace;white-space:nowrap}
+.freq small{display:block;font:400 12px "IBM Plex Sans",sans-serif;color:#a8d2ce;margin-top:3px;white-space:normal}
+.chip{position:relative;width:100%;max-width:92px;aspect-ratio:1/1.1;background:linear-gradient(180deg,#2d3437,var(--chip) 60%);border-radius:5px;box-shadow:0 14px 20px #0008,inset 0 1px 0 #ffffff2e;display:grid;place-items:center;color:#d5dcde;font:500 11px "IBM Plex Mono",monospace;text-align:center;line-height:1.3}
+.chip::before,.chip::after{content:"";position:absolute;left:12%;right:12%;height:9px;background:repeating-linear-gradient(90deg,var(--pin) 0 5px,transparent 5px 12px)}
+.chip::before{top:-9px}.chip::after{bottom:-9px}
+.chip i{position:absolute;left:-1px;top:50%;width:9px;height:16px;margin-top:-8px;background:#0b2a2e;border-radius:0 9px 9px 0}
+.chip.s{aspect-ratio:1/.8}.chip.s::before,.chip.s::after{left:18%;right:18%}
+.chip.d{background:linear-gradient(180deg,#285a63,#16353c 60%)}
+.wire{position:absolute;z-index:0;left:6.25%;right:6.25%;top:91px;height:2px;background:linear-gradient(90deg,#e8f4f2,#5fe0d6 35%,#ff8a6a 75%,#ff3b2f);opacity:.5}
+.pulse{position:absolute;z-index:0;top:86px;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:var(--c);box-shadow:0 0 14px 5px var(--c);animation:mv var(--d) linear infinite}
+@keyframes mv{from{left:var(--a)}to{left:var(--b)}}
+.hero .seven{--dw:clamp(26px,3.2vw,44px);box-shadow:inset 0 0 0 2px #2a1210,0 0 50px #ff3b2f44}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:#ffffff26;border-radius:14px;overflow:hidden}
+.stats div{background:#003a3f;padding:18px 20px}.stats b{display:block;font:600 clamp(22px,3vw,34px)/1.1 "IBM Plex Mono",monospace;white-space:nowrap}.stats span{color:#a8d2ce;font-size:14px}
+@media(max-width:900px){.chain{grid-template-columns:repeat(4,minmax(0,1fr));row-gap:22px}.wire,.pulse{display:none}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:420px){.chain{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+<header class="hero band"><div class="wrap">
+<span class="kick">Taller Arduino · Proyecto 2 · Facultad de Ingeniería, UMSA</span>
+<h1>De un millón de pulsos a un segundo exacto</h1>
+<p class="lede">Un 555 genera una señal de 1 MHz (un megabit por segundo). Un Trigger de Schmitt la limpia y tres prescalers DS8629, cada uno ÷100, la bajan a 1 Hz: un bit por segundo. Ese pulso alimenta dos contadores 4029 que muestran de 00 a 99 en dos displays, con control de velocidad y de sentido de conteo. Todo en hardware: sin Arduino y sin programación.</p>
+<div class="board"><div class="rail p"><span>+5 V</span></div><div class="rail g"><span>GND</span></div>
+<div class="cw"><div class="wire" aria-hidden="true"></div><div id="pulses" aria-hidden="true"></div>
+<ol class="chain" aria-label="Diagrama en bloques del proyecto">
+<li class="node"><svg class="wave" data-w="rc" viewBox="0 0 100 28"></svg><div class="pkg"><div class="chip s"><i></i>555</div></div><div class="freq">1 MHz<small>astable, C2 ajustable</small></div></li>
+<li class="node"><svg class="wave" data-w="sq10" viewBox="0 0 100 28"></svg><div class="pkg"><div class="chip s"><i></i>7414</div></div><div class="freq">1 MHz<small>Trigger de Schmitt</small></div></li>
+<li class="node"><svg class="wave" data-w="sq5" viewBox="0 0 100 28"></svg><div class="pkg"><div class="chip"><i></i>DS8629<br>÷100</div></div><div class="freq">10 kHz<small>IC3</small></div></li>
+<li class="node"><svg class="wave" data-w="sq2.5" viewBox="0 0 100 28"></svg><div class="pkg"><div class="chip"><i></i>DS8629<br>÷100</div></div><div class="freq">100 Hz<small>IC4</small></div></li>
+<li class="node"><svg class="wave" data-w="sq1" viewBox="0 0 100 28"></svg><div class="pkg"><div class="chip"><i></i>DS8629<br>÷100</div></div><div class="freq">1 Hz<small>IC5</small></div></li>
+<li class="node"><svg class="wave" data-w="st" viewBox="0 0 100 28"></svg><div class="pkg"><div class="chip"><i></i>4029<br>×2</div></div><div class="freq">0–99<small>contador U/D</small></div></li>
+<li class="node"><svg class="wave" data-w="bus" viewBox="0 0 100 28"></svg><div class="pkg"><div class="chip d"><i></i>4511<br>×2</div></div><div class="freq">BCD→7<small>decodificadores</small></div></li>
+<li class="node"><svg class="wave" viewBox="0 0 100 28"></svg><div class="pkg"><div class="seven" id="heroDisp" aria-label="Display contando segundos"></div></div><div class="freq">00–99<small>1 número por segundo</small></div></li>
+</ol></div></div>
+<div class="stats"><div><b>1 MHz</b><span>pulsos del 555 en la entrada</span></div><div><b>÷10⁶</b><span>tres DS8629 (÷100) en cascada</span></div><div><b>1 Hz</b><span>un bit por segundo a la salida</span></div><div><b>100 s</b><span>una vuelta completa de 00 a 99</span></div></div>
+</div></header>
+
+<style>
+.two{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:clamp(24px,4vw,56px)}
+.card ul{margin:.4em 0 0;padding-left:1.2em}.card li{margin:.35em 0}
+.steps{counter-reset:s;list-style:none;padding:0;margin:0}
+.steps li{counter-increment:s;position:relative;padding:0 0 16px 44px}
+.steps li::before{content:counter(s);position:absolute;left:0;top:0;width:30px;height:30px;border-radius:50%;background:var(--teal);color:#fff;display:grid;place-items:center;font-weight:600;font-size:14px}
+.why{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:32px}
+@media(max-width:800px){.two,.why{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section id="proyecto" class="band"><div class="wrap">
+<div class="two">
+<div><h2>Un cronómetro que se arma pieza por pieza</h2>
+<p>Imagina un contador digital que avanza "tic, tac" y muestra números del 00 al 99 en dos pantallas luminosas, como un marcador deportivo. Puedes cambiar la velocidad a la que avanzan los números y decidir si cuentan hacia adelante o hacia atrás.</p>
+<p>No usa microcontrolador ni código: cada función la cumple un circuito integrado. La hoja de diseño del Proyecto 2 lo resuelve como una cadena de etapas: un generador de pulsos (astable), un acondicionador (Trigger de Schmitt), tres divisores entre 100 y un contador de 0 a 99 conectado por un bus a dos dígitos. Todo está armado en protoboard, sin soldar.</p>
+<div class="card"><h3>Objetivo general</h3><p>Convertir una señal de 1 MHz en una de 1 Hz mediante divisores de frecuencia y contadores, y mostrar el resultado como un conteo visible de 00 a 99.</p>
+<h3>Objetivos específicos</h3><ul>
+<li>Generar pulsos con un 555 en modo astable, con velocidad ajustable mediante el capacitor variable C2.</li>
+<li>Limpiar la señal con el Trigger de Schmitt 7414.</li>
+<li>Dividir 1 MHz entre 10⁶ con tres prescalers DS8629 (÷100).</li>
+<li>Contar hacia arriba o abajo con dos 4029 y mostrar el número con dos 4511.</li>
+<li>Verificar cada etapa con osciloscopio y multímetro.</li></ul></div></div>
+<div><h3>Cómo funciona, paso a paso</h3><ol class="steps">
+<li><b>Llega la energía.</b> La fuente Lodestar entrega 5 V de corriente continua a la protoboard.</li>
+<li><b>Nace el ritmo.</b> El 555 (IC1), con RA, RB y el capacitor variable C2 como control de velocidad, genera pulsos repetitivos. El LED L1 ayuda a notar el pulso.</li>
+<li><b>Se limpia y se divide.</b> El Trigger de Schmitt 7414 (IC2) deja flancos firmes y los tres DS8629 (IC3, IC4, IC5) dividen entre 100 cada uno, hasta un pulso por segundo.</li>
+<li><b>Se cuenta.</b> Los contadores IC6 e IC7 (4029) reciben el reloj (CK) y cuentan; el interruptor SW2 (U/D) elige si suben o bajan.</li>
+<li><b>Se traduce a números.</b> Los decodificadores IC8 e IC9 (4511) encienden los segmentos correctos de DIS1 y DIS2, a través de resistencias limitadoras.</li>
+<li><b>Se verifica.</b> El osciloscopio muestra cada señal y el multímetro mide voltajes para confirmar que la teoría coincide con el circuito real.</li></ol></div>
+</div>
+<div class="why">
+<div class="card"><h3>La base de todo cómputo</h3><p>Computadoras, celulares y microcontroladores funcionan con pulsos de reloj, contadores y lógica digital. Este circuito muestra eso por dentro.</p></div>
+<div class="card"><h3>Está en todas partes</h3><p>Cronómetros, marcadores, semáforos y contadores de piezas usan los mismos principios de temporización, conteo y visualización.</p></div>
+<div class="card"><h3>Ingeniería real</h3><p>Armar en protoboard y medir con instrumentos enseña a probar, depurar fallas y comparar el papel con la realidad física.</p></div></div>
+</div></section>
+
+<style>
+.alt{background:light-dark(#e8eeec,#101b1c)}
+.lad{margin:0 0 26px}.ladder{display:grid;gap:10px;margin:14px 0}
+.rung{display:grid;grid-template-columns:minmax(0,12em) minmax(0,1fr) 6.5em;gap:14px;align-items:center;font-size:14px}
+.track{height:14px;border-radius:7px;background:light-dark(#e3ebe9,#1b2b2c);overflow:hidden}.track i{display:block;height:100%;border-radius:7px;background:linear-gradient(90deg,var(--teal),#ff8a6a,var(--led));background-size:var(--bs) 100%;width:var(--w)}
+.rung b{font:600 14px "IBM Plex Mono",monospace;text-align:right;white-space:nowrap}
+@media(max-width:560px){.rung{grid-template-columns:minmax(0,1fr) auto}.rung .track{grid-column:1/-1;grid-row:2}}
+.formula{display:flex;flex-wrap:wrap;gap:14px;margin:18px 0 26px}
+.formula div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 20px;font:500 clamp(17px,2.2vw,22px) "IBM Plex Mono",monospace;white-space:nowrap}
+.formula small{display:block;font:400 13px "IBM Plex Sans",sans-serif;color:var(--mute);white-space:normal}
+</style>
+<section id="teoria" class="band alt"><div class="wrap">
+<h2>Fundamento teórico</h2>
+<p><b>¿Megabit o megahercio?</b> 1 Mb/s son un millón de bits por segundo. Si cada bit ocupa un ciclo de reloj, se necesita una señal de 1 MHz; por eso el proyecto trabaja con frecuencia. El <b>período</b> es la duración de un ciclo, T = 1/f: a 1 MHz dura 1 µs y a 1 Hz dura 1 s.</p>
+<p>Un <b>divisor ÷100</b> entrega un pulso por cada 100 que recibe. El proyecto usa el <b>DS8629</b>, un prescaler que divide entre 100 en un solo chip y trabaja hasta 120 MHz. Tres en cascada multiplican sus factores: 100 × 100 × 100 = 10⁶.</p>
+<div class="formula"><div>f<sub>sal</sub> = f<sub>ent</sub> / 100<sup>n</sup><small>n = número de divisores ÷100</small></div><div>1 MHz / 100³ = 1 Hz<small>tres etapas bastan</small></div><div>f<sub>555</sub> ≈ 1,44 / ((RA + 2RB)·C2)<small>frecuencia del astable</small></div></div>
+<div class="card lad"><h3>La escalera de frecuencias</h3><div class="ladder" id="ladder"></div><p class="note" style="margin-bottom:0">Escala logarítmica: cada DS8629 le quita dos ceros a la frecuencia.</p></div>
+<table class="stack"><thead><tr><th>Punto de prueba</th><th>Bloque</th><th class="n">Frecuencia</th><th class="n">Período</th><th class="n">TIME/DIV sugerido</th><th>Con un LED se ve…</th></tr></thead><tbody id="tabla"></tbody></table>
+<p class="note">Con el TIME/DIV sugerido, un período ocupa 2 divisiones horizontales del osciloscopio. El 7414 es inversor: invierte la señal pero no cambia su frecuencia; el proyecto usa dos de sus compuertas, una tras el 555 y otra antes de los contadores. Por encima de unos 50 Hz el ojo ya no distingue el parpadeo de un LED.</p>
+</div></section>
+
+<style>
+.esq{background:radial-gradient(circle at 1px 1px,light-dark(#00838a22,#5fe0d61f) 1.2px,transparent 1.6px) 0 0/20px 20px,var(--bg)}
+.schw{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:10px;box-shadow:0 20px 44px #0000001a}
+.schw .scroll{border-radius:12px}
+.sch{display:block;width:100%;min-width:980px;height:auto}
+.sch .w{fill:none;stroke:var(--ink);stroke-width:1.6;opacity:.72}.sch .rail{stroke:#e0473b;opacity:.9;stroke-width:2.2}
+.sch .r{fill:var(--card);stroke:var(--ink);stroke-width:1.6}.sch .pl{stroke-width:2.6;opacity:1}
+.sch .dot{fill:var(--ink)}
+.sch text{fill:var(--ink);font:14px "IBM Plex Sans",sans-serif}.sch .rf{font-weight:600}.sch .vl{fill:var(--mute);font-size:13px}.sch .pn{fill:var(--mute);font:12px "IBM Plex Mono",monospace}.sch .rl{fill:#e0473b;font-weight:600}
+.sch .chipr{fill:#1c2124;stroke:#000;stroke-width:1}.sch .ct{fill:#eef3f3;font:600 15px "IBM Plex Mono",monospace}.sch .cs{fill:#9fb7b4;font-size:12px}
+.sch .chipr~.pn{fill:#9fb7b4}
+.sch .gate{fill:var(--card);stroke:var(--ink);stroke-width:1.8}.sch .hy{fill:none;stroke:var(--teal);stroke-width:1.4}
+.sch .led{fill:#ff3b2f;filter:drop-shadow(0 0 5px #ff3b2f)}.sch .ray{stroke:#ff3b2f;opacity:.9}
+.sch .disp{fill:#140806;stroke:#2a1210;stroke-width:2}
+.sch .bus{stroke:var(--teal);opacity:.9}.sch .seg{stroke:#ff6a5a;opacity:.75}.sch .co{stroke:#ffb347;opacity:1;stroke-dasharray:4 4}
+.sch .sig{fill:none;stroke-width:3;stroke-dasharray:7 9;animation:flow var(--d) linear infinite}
+.sch .s1{stroke:#5fe0d6;--d:.35s}.sch .s2{stroke:#39b9c8;--d:.8s}.sch .s3{stroke:#ff8a6a;--d:1.6s}.sch .s4{stroke:#ff3b2f;--d:3.2s}
+@keyframes flow{to{stroke-dashoffset:-32}}
+.sch .cmp{cursor:pointer;outline:none}.sch .cmp:hover .chipr,.sch .cmp:focus-visible .chipr,.sch .cmp.sel .chipr{stroke:#5fe0d6;stroke-width:3}
+.sch .cmp:hover .r,.sch .cmp.sel .r,.sch .cmp:hover .gate,.sch .cmp.sel .gate,.sch .cmp:hover .pl,.sch .cmp.sel .pl,.sch .cmp.sel .disp{stroke:var(--teal);stroke-width:3;opacity:1}
+.info{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 22px;align-items:start;margin-top:16px;padding:18px 22px;border-radius:14px;background:var(--deep);color:#e6f4f2;min-height:92px}
+.info b{font:800 clamp(24px,3.4vw,34px)/1 "Archivo",sans-serif;font-stretch:112%;grid-row:span 2;color:#fff;white-space:nowrap}
+.info span{font-weight:600}.info p{margin:0;color:#bfe0dd;font-size:15px}
+.hint{font-size:13px;color:var(--mute);margin:8px 4px 0}
+@media(min-width:1000px){.hint.m{display:none}}
+</style>
+<section id="esquema" class="band esq"><div class="wrap">
+<h2>El esquema, redibujado e interactivo</h2>
+<p class="lede">La hoja de diseño pasada en limpio. Las señales avanzan más lento en cada etapa y los displays cuentan en vivo. Toca cualquier componente para ver qué hace.</p>
+<div class="schw"><div class="scroll"><svg class="sch" viewBox="0 0 1200 690" role="img" aria-label="Esquema del circuito del Proyecto 2, redibujado"><path class="w rail" d="M40 36H960"/><text x="40" y="26" class="rl" text-anchor="start">+5 V</text><g class="cmp" data-k="ra" tabindex="0" role="button"><path class="w" d="M80 36V52"/><rect class="r" x="75" y="52" width="10" height="36" rx="2"/><path class="w" d="M80 88V125H150"/><text x="72" y="66" class="rf" text-anchor="end">RA</text><text x="72" y="82" class="vl" text-anchor="end">1,5 kΩ</text></g><circle class="dot" cx="80" cy="125" r="3.5"/><g class="cmp" data-k="rb" tabindex="0" role="button"><path class="w" d="M80 125V137"/><rect class="r" x="75" y="137" width="10" height="36" rx="2"/><path class="w" d="M80 173V200"/><text x="72" y="151" class="rf" text-anchor="end">RB</text><text x="72" y="167" class="vl" text-anchor="end">47 kΩ</text></g><path class="w" d="M80 200H150M80 200V222H150"/><circle class="dot" cx="80" cy="200" r="3.5"/><circle class="dot" cx="80" cy="222" r="3.5"/><g class="cmp" data-k="c2" tabindex="0" role="button"><path class="w" d="M80 222V246"/><path class="w pl" d="M68 246H92M68 254H92"/><path class="w" d="M80 254V270"/><path class="w" d="M70 270H90M74 275H86M78 280H82"/><path class="w" d="M64 264L96 236M96 236l-9 2M96 236l-2 9"/><text x="60" y="244" class="rf" text-anchor="end">C2</text><text x="60" y="260" class="vl" text-anchor="end">100 pF</text><text x="60" y="276" class="vl" text-anchor="end">variable</text></g><g class="cmp" data-k="ic1" tabindex="0" role="button"><rect class="chipr" x="150" y="110" width="130" height="130" rx="6"/><text x="215.0" y="171.0" class="ct" text-anchor="middle">555</text><text x="215.0" y="191.0" class="cs" text-anchor="middle">astable</text><text x="150" y="102" class="rf" text-anchor="start">IC1</text><text x="158" y="129" class="pn" text-anchor="middle">7</text><text x="158" y="204" class="pn" text-anchor="middle">6</text><text x="158" y="226" class="pn" text-anchor="middle">2</text><text x="268" y="179" class="pn" text-anchor="middle">3</text><text x="175" y="126" class="pn" text-anchor="middle">8</text><text x="245" y="126" class="pn" text-anchor="middle">4</text><text x="185" y="234" class="pn" text-anchor="middle">1</text><text x="250" y="234" class="pn" text-anchor="middle">5</text><path class="w" d="M175 110V36M245 110V36"/><path class="w" d="M185 240V262"/><path class="w" d="M175 262H195M179 267H191M183 272H187"/></g><g class="cmp" data-k="c1" tabindex="0" role="button"><path class="w" d="M250 240V250"/><path class="w pl" d="M238 250H262M238 258H262"/><path class="w" d="M250 258V270"/><path class="w" d="M240 270H260M244 275H256M248 280H252"/><text x="268" y="256" class="rf" text-anchor="start">C1</text><text x="268" y="272" class="vl" text-anchor="start">0,05 µF</text></g><path class="sig s1" d="M280 175H360"/><circle class="dot" cx="330" cy="175" r="3.5"/><g class="cmp" data-k="l1" tabindex="0" role="button"><path class="w" d="M330 175V195"/><rect class="r" x="325" y="195" width="10" height="36" rx="2"/><path class="w" d="M330 231V240"/><path class="led" d="M322 240H338L330 254Z"/><path class="w" d="M322 254H338M330 254V262"/><path class="w" d="M320 262H340M324 267H336M328 272H332"/><path class="w ray" d="M340 242l8-6M342 249l8-6"/><text x="344" y="212" class="vl" text-anchor="start">R1 470 Ω</text><text x="354" y="258" class="rf" text-anchor="start">L1</text></g><g class="cmp" data-k="ic2a" tabindex="0" role="button"><path class="gate" d="M360 150L360 200L405 175Z"/><circle class="gate" cx="410" cy="175" r="5"/><path class="hy" d="M368 181h8v-12h8M372 181h8v-12h4"/><text x="360" y="142" class="rf" text-anchor="start">IC2 · 7414</text><text x="352" y="168" class="pn" text-anchor="middle">3</text><text x="422" y="168" class="pn" text-anchor="middle">4</text></g><path class="sig s1" d="M415 175H452"/><circle class="dot" cx="430" cy="175" r="3.5"/><g class="cmp" data-k="r2" tabindex="0" role="button"><path class="w" d="M430 175V195"/><rect class="r" x="425" y="195" width="10" height="36" rx="2"/><path class="w" d="M430 231V245"/><path class="w" d="M420 245H440M424 250H436M428 255H432"/><text x="430" y="272" class="rf" text-anchor="middle">R2</text><text x="430" y="288" class="vl" text-anchor="middle">6,8 kΩ</text></g><g class="cmp" data-k="cc" tabindex="0" role="button"><path class="w pl" d="M452 165V185M460 165V185"/><text x="456" y="152" class="rf" text-anchor="middle">C3</text><text x="456" y="168" class="vl" text-anchor="middle"></text></g><path class="sig s1" d="M460 175H510"/><circle class="dot" cx="490" cy="175" r="3.5"/><g class="cmp" data-k="rr" tabindex="0" role="button"><path class="w" d="M490 175V195"/><rect class="r" x="485" y="195" width="10" height="36" rx="2"/><path class="w" d="M490 231V245"/><path class="w" d="M480 245H500M484 250H496M488 255H492"/><text x="490" y="272" class="rf" text-anchor="middle">R4</text><text x="490" y="288" class="vl" text-anchor="middle">150 kΩ</text></g><g class="cmp" data-k="ds" tabindex="0" role="button"><rect class="chipr" x="510" y="135" width="110" height="80" rx="6"/><text x="565.0" y="171.0" class="ct" text-anchor="middle">DS8629</text><text x="565.0" y="191.0" class="cs" text-anchor="middle">÷100</text><text x="510" y="127" class="rf" text-anchor="start">IC3</text><path class="w" d="M565 135V36"/><path class="w" d="M565 215V232"/><path class="w" d="M555 232H575M559 237H571M563 242H567"/></g><path class="sig s2" d="M620 175H645"/><g class="cmp" data-k="cc" tabindex="0" role="button"><path class="w pl" d="M645 165V185M653 165V185"/><text x="649" y="152" class="rf" text-anchor="middle">C4</text></g><path class="sig s2" d="M653 175H700"/><circle class="dot" cx="680" cy="175" r="3.5"/><g class="cmp" data-k="rr" tabindex="0" role="button"><path class="w" d="M680 175V195"/><rect class="r" x="675" y="195" width="10" height="36" rx="2"/><path class="w" d="M680 231V245"/><path class="w" d="M670 245H690M674 250H686M678 255H682"/><text x="680" y="272" class="rf" text-anchor="middle">R5</text><text x="680" y="288" class="vl" text-anchor="middle">150 kΩ</text></g><g class="cmp" data-k="ds" tabindex="0" role="button"><rect class="chipr" x="700" y="135" width="110" height="80" rx="6"/><text x="755.0" y="171.0" class="ct" text-anchor="middle">DS8629</text><text x="755.0" y="191.0" class="cs" text-anchor="middle">÷100</text><text x="700" y="127" class="rf" text-anchor="start">IC4</text><path class="w" d="M755 135V36"/><path class="w" d="M755 215V232"/><path class="w" d="M745 232H765M749 237H761M753 242H757"/></g><path class="sig s3" d="M810 175H835"/><g class="cmp" data-k="cc" tabindex="0" role="button"><path class="w pl" d="M835 165V185M843 165V185"/><text x="839" y="152" class="rf" text-anchor="middle">C5</text></g><path class="sig s3" d="M843 175H890"/><circle class="dot" cx="870" cy="175" r="3.5"/><g class="cmp" data-k="rr" tabindex="0" role="button"><path class="w" d="M870 175V195"/><rect class="r" x="865" y="195" width="10" height="36" rx="2"/><path class="w" d="M870 231V245"/><path class="w" d="M860 245H880M864 250H876M868 255H872"/><text x="870" y="272" class="rf" text-anchor="middle">R6</text><text x="870" y="288" class="vl" text-anchor="middle">150 kΩ</text></g><g class="cmp" data-k="ds" tabindex="0" role="button"><rect class="chipr" x="890" y="135" width="110" height="80" rx="6"/><text x="945.0" y="171.0" class="ct" text-anchor="middle">DS8629</text><text x="945.0" y="191.0" class="cs" text-anchor="middle">÷100</text><text x="890" y="127" class="rf" text-anchor="start">IC5</text><path class="w" d="M945 135V36"/><path class="w" d="M945 215V232"/><path class="w" d="M935 232H955M939 237H951M943 242H947"/></g><path class="sig s4" d="M1000 175H1030"/><g class="cmp" data-k="ic2b" tabindex="0" role="button"><path class="gate" d="M1030 150L1030 200L1075 175Z"/><circle class="gate" cx="1080" cy="175" r="5"/><path class="hy" d="M1038 181h8v-12h8M1042 181h8v-12h4"/><text x="1030" y="142" class="rf" text-anchor="start">IC2 · 7414</text><text x="1022" y="168" class="pn" text-anchor="middle">1</text><text x="1092" y="168" class="pn" text-anchor="middle">2</text></g><path class="sig s4" d="M1085 175H1140V330H300V560"/><path class="sig s4" d="M300 400H330"/><path class="sig s4" d="M300 560H330"/><circle class="dot" cx="300" cy="400" r="3.5"/><text x="1132" y="262" class="rf" text-anchor="end">CK · 1 Hz</text><g class="cmp" data-k="ic6" tabindex="0" role="button"><rect class="chipr" x="330" y="370" width="130" height="80" rx="6"/><text x="395.0" y="406.0" class="ct" text-anchor="middle">4029</text><text x="395.0" y="426.0" class="cs" text-anchor="middle">unidades</text><text x="330" y="362" class="rf" text-anchor="start">IC6</text><text x="338" y="404" class="pn" text-anchor="start">CK</text><text x="338" y="434" class="pn" text-anchor="start">U/D</text><text x="395" y="446" class="pn" text-anchor="start"></text></g><g class="cmp" data-k="ic7" tabindex="0" role="button"><rect class="chipr" x="330" y="530" width="130" height="80" rx="6"/><text x="395.0" y="566.0" class="ct" text-anchor="middle">4029</text><text x="395.0" y="586.0" class="cs" text-anchor="middle">decenas</text><text x="330" y="522" class="rf" text-anchor="start">IC7</text><text x="338" y="564" class="pn" text-anchor="start">CK</text><text x="338" y="594" class="pn" text-anchor="start">U/D</text></g><path class="w co" d="M395 450V530"/><text x="403" y="496" class="pn" text-anchor="start">CO → CI</text><g class="cmp" data-k="sw2" tabindex="0" role="button"><circle class="w" cx="190" cy="500" r="4"/><circle class="w" cx="236" cy="500" r="4"/><path class="w" d="M193 498L233 482"/><path class="w" d="M186 500H150"/><text x="146" y="505" class="rl" text-anchor="end">+5 V</text><path class="w" d="M240 500H270"/><text x="212" y="530" class="rf" text-anchor="middle">SW2</text><text x="212" y="546" class="vl" text-anchor="middle">U/D, doble</text></g><path class="w" d="M270 430V590M270 430H330M270 590H330"/><circle class="dot" cx="270" cy="500" r="3.5"/><path class="w bus" d="M460 386H560"/><path class="w bus" d="M460 546H560"/><path class="w bus" d="M460 401H560"/><path class="w bus" d="M460 561H560"/><path class="w bus" d="M460 416H560"/><path class="w bus" d="M460 576H560"/><path class="w bus" d="M460 431H560"/><path class="w bus" d="M460 591H560"/><text x="510" y="380" class="pn" text-anchor="middle">BCD</text><text x="510" y="540" class="pn" text-anchor="middle">BCD</text><g class="cmp" data-k="ic8" tabindex="0" role="button"><rect class="chipr" x="560" y="370" width="130" height="80" rx="6"/><text x="625.0" y="406.0" class="ct" text-anchor="middle">4511</text><text x="625.0" y="426.0" class="cs" text-anchor="middle">decodificador</text><text x="560" y="362" class="rf" text-anchor="start">IC8</text><path class="w" d="M660 370V352H664"/><circle class="w" cx="668" cy="352" r="4"/><circle class="w" cx="706" cy="352" r="4"/><path class="w" d="M670 350L704 338"/><text x="716" y="357" class="rf" text-anchor="start">SW1 · LE</text></g><g class="cmp" data-k="ic9" tabindex="0" role="button"><rect class="chipr" x="560" y="530" width="130" height="80" rx="6"/><text x="625.0" y="566.0" class="ct" text-anchor="middle">4511</text><text x="625.0" y="586.0" class="cs" text-anchor="middle">decodificador</text><text x="560" y="522" class="rf" text-anchor="start">IC9</text><path class="w" d="M660 610V626"/><path class="w" d="M650 626H670M654 631H666M658 636H662"/></g><path class="w seg" d="M690 380H790"/><path class="w seg" d="M690 540H790"/><path class="w seg" d="M690 390H790"/><path class="w seg" d="M690 550H790"/><path class="w seg" d="M690 400H790"/><path class="w seg" d="M690 560H790"/><path class="w seg" d="M690 410H790"/><path class="w seg" d="M690 570H790"/><path class="w seg" d="M690 420H790"/><path class="w seg" d="M690 580H790"/><path class="w seg" d="M690 430H790"/><path class="w seg" d="M690 590H790"/><path class="w seg" d="M690 440H790"/><path class="w seg" d="M690 600H790"/><text x="740" y="374" class="pn" text-anchor="middle">a–g</text><text x="740" y="534" class="pn" text-anchor="middle">a–g</text><g class="cmp" data-k="dis" tabindex="0" role="button"><rect class="disp" x="790" y="362" width="80" height="96" rx="8"/><svg id="dU" x="800" y="370" width="60" height="80" viewBox="0 0 60 100"></svg><text x="830" y="478" class="rf" text-anchor="middle">DIS1 · unidades</text></g><g class="cmp" data-k="r8" tabindex="0" role="button"><path class="w" d="M870 440H900V450"/><rect class="r" x="895" y="450" width="10" height="36" rx="2"/><path class="w" d="M900 486V496"/><path class="w" d="M890 496H910M894 501H906M898 506H902"/><text x="912" y="470" class="rf" text-anchor="start">R8</text><text x="912" y="486" class="vl" text-anchor="start">56 Ω</text></g><g class="cmp" data-k="dis" tabindex="0" role="button"><rect class="disp" x="790" y="522" width="80" height="96" rx="8"/><svg id="dD" x="800" y="530" width="60" height="80" viewBox="0 0 60 100"></svg><text x="830" y="638" class="rf" text-anchor="middle">DIS2 · decenas</text></g><g class="cmp" data-k="r9" tabindex="0" role="button"><path class="w" d="M870 600H900V610"/><rect class="r" x="895" y="610" width="10" height="36" rx="2"/><path class="w" d="M900 646V656"/><path class="w" d="M890 656H910M894 661H906M898 666H902"/><text x="912" y="630" class="rf" text-anchor="start">R9</text><text x="912" y="646" class="vl" text-anchor="start">56 Ω</text></g><text x="990" y="412" class="rf" text-anchor="start">Velocidad de la señal</text><path class="sig s1" d="M990 440H1040"/><text x="1050" y="445" class="vl" text-anchor="start">1 MHz · 555 y 7414</text><path class="sig s2" d="M990 470H1040"/><text x="1050" y="475" class="vl" text-anchor="start">10 kHz · tras IC3</text><path class="sig s3" d="M990 500H1040"/><text x="1050" y="505" class="vl" text-anchor="start">100 Hz · tras IC4</text><path class="sig s4" d="M990 530H1040"/><text x="1050" y="535" class="vl" text-anchor="start">1 Hz · tras IC5</text><text x="40" y="680" class="pn" text-anchor="start">Alimentación de los 4029 y 4511 omitida para mayor claridad. Redibujado a partir de la hoja de diseño.</text></svg></div></div>
+<p class="hint m">Desliza el esquema hacia los lados para verlo completo.</p>
+<div class="info" id="info" aria-live="polite"><b>IC1</b><span>Temporizador 555 · astable</span><p>Toca un componente del esquema para ver su función.</p></div>
+</div></section>
+<style>
+.mont{background:linear-gradient(180deg,#0a1718,#0e1f20);color:#e4f0ee}
+.mont .lede{color:#a9c6c2}
+.mos{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.96fr);gap:16px;margin-top:26px}
+.mos .col{display:grid;gap:16px;grid-template-rows:1fr 1fr}
+.mos .shot{min-height:0}.mos .tall{aspect-ratio:900/1600}
+.det{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.3fr) minmax(0,1.6fr);gap:16px;margin-top:16px}
+.det article{background:#ffffff0d;border:1px solid #ffffff1f;border-radius:16px;overflow:hidden;display:flex;flex-direction:column}
+.det .shot{border-radius:0;box-shadow:none;height:190px}
+.det div{padding:14px 18px 18px}.det h3{color:#fff;font-size:18px;margin-bottom:.25em}.det p{margin:0;font-size:15px;color:#c9dcd9}
+.badge{display:inline-flex;align-items:center;gap:8px;margin-top:18px;padding:8px 14px;border-radius:99px;background:#ff3b2f1f;border:1px solid #ff3b2f55;color:#ffd9d5;font-size:15px}
+.badge::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--led);box-shadow:0 0 10px var(--led)}
+@media(max-width:860px){.mos{grid-template-columns:minmax(0,1fr)}.mos .col{grid-template-rows:none}.mos .shot{aspect-ratio:auto}.mos .shot img{height:auto;aspect-ratio:2.2}.mos .tall img{aspect-ratio:4/5}.mos .shot figcaption{position:static;background:#122628;padding:12px 16px}.det{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section id="montaje" class="band mont"><div class="wrap">
+<h2>Del papel a la protoboard</h2>
+<p class="lede">Así quedó el circuito armado: cientos de puentes de cable, tres DS8629 en fila, los decodificadores TC4511BP y los dos displays. Toca una foto para verla en grande.</p>
+<span class="badge">Sin Arduino y sin una sola línea de código: todo es lógica digital en hardware.</span>
+<div class="mos">
+<figure class="shot tall" tabindex="0" data-full="img/montaje-completo.jpg"><img src="img/montaje-completo.jpg" alt="Montaje completo en la protoboard, con los interruptores y el capacitor variable conectados por cables" loading="lazy"><figcaption><b>El montaje completo</b>Interruptores y capacitor variable fuera de la placa, unidos por cables.</figcaption></figure>
+<div class="col">
+<figure class="shot" tabindex="0" data-full="img/montaje-general.jpg"><img src="img/montaje-general.jpg" alt="Vista general de la protoboard con displays, decodificadores, prescalers DS8629 y cableado" loading="lazy"><figcaption><b>Vista general</b>Displays y decodificadores arriba; la cadena de división abajo.</figcaption></figure>
+<figure class="shot" tabindex="0" data-full="img/montaje-superior.jpg"><img src="img/montaje-superior.jpg" alt="Vista superior de la protoboard con los decodificadores TC4511BP y los displays de 7 segmentos" loading="lazy"><figcaption><b>Vista superior</b>Los TC4511BP junto a los displays de 7 segmentos.</figcaption></figure>
+</div></div>
+<div class="det">
+<article><figure class="shot" tabindex="0" data-full="img/detalle-c2.jpg"><img src="img/detalle-c2.jpg" alt="Capacitor variable C2 con su perilla de ajuste" loading="lazy"></figure><div><h3>C2, la perilla de velocidad</h3><p>El capacitor variable de 100 pF. Al girarlo cambia la frecuencia del 555 y, con ella, el ritmo del conteo.</p></div></article>
+<article><figure class="shot" tabindex="0" data-full="img/detalle-interruptores.jpg"><img src="img/detalle-interruptores.jpg" alt="Interruptor deslizante doble y un interruptor de palanca conectados con cables" loading="lazy"></figure><div><h3>Los interruptores</h3><p>El interruptor deslizante doble (SW2) cambia el sentido de los dos contadores a la vez: hacia arriba o hacia abajo.</p></div></article>
+<article><figure class="shot" tabindex="0" data-full="img/detalle-displays.jpg"><img src="img/detalle-displays.jpg" alt="Dos displays de 7 segmentos encendidos junto a los decodificadores TC4511BP" loading="lazy"></figure><div><h3>Los displays encendidos</h3><p>Cada TC4511BP enciende los segmentos de su display según el número que le entrega el 4029.</p></div></article>
+</div>
+</div></section>
+<style>
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 22px}
+.pins{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:clamp(24px,4vw,48px);align-items:start}
+.ic{display:grid;grid-template-columns:minmax(0,1fr) 110px minmax(0,1fr);gap:0 10px;max-width:470px;margin:0 auto}
+.body{grid-column:2;background:linear-gradient(90deg,#2a3134,var(--chip));border-radius:6px;color:#cfd6d8;display:grid;place-items:center;font:600 14px "IBM Plex Mono",monospace;position:relative;writing-mode:vertical-rl}
+.body::before{content:"";position:absolute;top:-1px;left:50%;width:22px;height:11px;margin-left:-11px;background:var(--bg);border-radius:0 0 11px 11px}
+.p{display:flex;align-items:center;gap:8px;font-size:14px;padding:5px 0;white-space:nowrap}
+.p.l{grid-column:1;justify-content:flex-end}.p.r{grid-column:3}
+.p b{display:inline-grid;place-items:center;min-width:26px;height:22px;border-radius:4px;background:var(--pin);color:#1c2124;font:600 12px "IBM Plex Mono",monospace}
+.p.hot b{background:var(--teal);color:#fff}
+.flow{grid-column:1/-1;display:grid;gap:6px;justify-items:center;text-align:center;font:600 15px "IBM Plex Mono",monospace}.flow b{background:linear-gradient(180deg,#2a3134,var(--chip));color:#e3e9ea;padding:12px 22px;border-radius:6px;min-width:150px}.flow i{font:400 13px "IBM Plex Sans",sans-serif;color:var(--mute)}.flow div{color:var(--teal)}
+.conn{list-style:none;padding:0;margin:0}.conn li{display:grid;grid-template-columns:7.8em minmax(0,1fr);gap:12px;padding:9px 0;border-bottom:1px solid var(--line)}
+.conn li span{font:600 14px "IBM Plex Mono",monospace;color:var(--teal);white-space:nowrap}
+.calc{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:clamp(20px,3vw,40px);margin-top:40px;align-items:start}
+.fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.fields label{display:grid;gap:6px;font-size:14px;color:var(--mute)}.fields input{width:100%}
+.out{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line);border-radius:12px;overflow:hidden;border:1px solid var(--line)}
+.out div{background:var(--card);padding:14px 16px}.out b{display:block;font:600 clamp(18px,2.4vw,24px)/1.2 "IBM Plex Mono",monospace;white-space:nowrap}.out span{font-size:13px;color:var(--mute)}
+.out .big{grid-column:1/-1;background:var(--deep);color:#fff}.out .big b{font-size:clamp(26px,4vw,38px)}.out .big span{color:#a8d2ce}
+.sheet{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:clamp(20px,3vw,40px);margin-top:44px;align-items:start}
+.hoja{aspect-ratio:502/832;box-shadow:0 14px 30px #0003}.hoja figcaption{padding-top:30px}
+.bom td:first-child{font:600 14px "IBM Plex Mono",monospace;color:var(--teal);white-space:nowrap}
+@media(max-width:800px){.pins,.calc,.sheet{grid-template-columns:minmax(0,1fr)}.hoja{max-width:420px;width:100%;margin:0 auto}}
+@media(max-width:520px){.out,.fields{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.ic{grid-template-columns:minmax(0,1fr) 60px minmax(0,1fr)}.p{font-size:12px}}
+</style>
+<section id="circuito" class="band"><div class="wrap">
+<h2>El circuito, integrado por integrado</h2>
+<p class="lede">Elige un chip para ver su distribución de pines y cómo se conecta en el proyecto. Los pines resaltados son los que se usan.</p>
+<div class="tabs" id="tabs" role="tablist"></div>
+<div class="pins"><div><div class="ic" id="ic" aria-live="polite"></div><p class="note" style="text-align:center" id="icNote"></p></div>
+<div><h3 id="icTitle"></h3><p id="icDesc"></p><ul class="conn" id="icConn"></ul></div></div>
+
+<div class="calc">
+<div><h3>Calculadora del astable 555</h3><p>La frecuencia del 555 depende de RA, RB y C2. Como C2 es variable, es la perilla de velocidad del proyecto: cambia su valor para ver cuánto dura cada número en el display.</p>
+<div class="fields"><label>RA (kΩ)<input id="r1" type="number" inputmode="decimal" min="0.1" step="0.1" value="1.5"></label><label>RB (kΩ)<input id="r2" type="number" inputmode="decimal" min="0.1" step="0.1" value="47"></label><label>C2 (pF)<input id="cc" type="number" inputmode="decimal" min="1" max="100" step="0.1" value="15.1"></label></div>
+<div class="tabs" style="margin:14px 0 6px"><button id="pre1">C2 ajustado a 1 MHz</button><button id="pre2">C2 al máximo (100 pF)</button></div>
+<p class="note">RA y RB son los de la hoja de diseño. Para llegar a 1 MHz, C2 debe quedar cerca de 15 pF, en el extremo bajo del trimmer; la capacidad parásita de la protoboard (unos pocos pF) también cuenta. A esa frecuencia la fórmula es aproximada y el NE555 clásico trabaja al límite (la versión CMOS TLC555 llega a unos 2 MHz): el ajuste final de C2 se hace mirando el osciloscopio.</p></div>
+<div class="out" id="out"></div>
+</div>
+<div class="sheet">
+<figure class="shot hoja" tabindex="0" data-full="img/hoja-diseno.jpg"><img src="img/hoja-diseno.jpg" alt="Hoja de diseño del Proyecto 2: diagrama en bloques, esquema y lista de componentes" loading="lazy"><figcaption><b>Hoja de diseño</b>Toca para ampliar</figcaption></figure>
+<div><h3>Lista de componentes</h3><p class="note">Transcrita de la hoja de diseño.</p>
+<table class="stack bom"><thead><tr><th>Referencia</th><th>Componente</th><th>Valor / modelo</th></tr></thead><tbody id="bom"></tbody></table></div>
+</div>
+</div></section>
+
+<style>
+.scope{--b1:light-dark(#ece9df,#2c2f2c);--b2:light-dark(#d5d1c4,#1c1f1d);background:linear-gradient(180deg,var(--b1),var(--b2));border-radius:22px;padding:12px 14px 16px;box-shadow:0 26px 50px #0000003d,inset 0 1px 0 #ffffff80}
+.scope .lbl{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font:700 14px "Archivo",sans-serif;font-stretch:115%;color:light-dark(#33403b,#cfd8d4);padding:2px 6px 10px}.scope .lbl span{font:500 13px "IBM Plex Mono",monospace;color:light-dark(#6b7672,#9aa6a1)}
+.screen{position:relative;border-radius:14px;overflow:hidden;background:radial-gradient(ellipse at 50% 45%,#0c2a1a,#020c07 78%);box-shadow:inset 0 0 0 3px #0009,inset 0 0 50px #000d}
+.screen::after{content:"";position:absolute;inset:0;background:linear-gradient(160deg,#ffffff14,transparent 38%);pointer-events:none}
+.scope .fig{min-height:380px}
+.sw{display:inline-flex;align-items:center;gap:10px}.trk{width:46px;height:26px;border-radius:13px;background:light-dark(#b9c4c2,#3a4a4b);position:relative;flex:none;transition:background .2s}.trk span{position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:transform .2s;box-shadow:0 1px 3px #0006}.sw[aria-pressed=true] .trk{background:var(--teal)}.sw[aria-pressed=true] .trk span{transform:translateX(20px)}
+.ctrl{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin:0 0 16px}
+.ctrl label{font-size:14px;color:var(--mute);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.speed{font-size:14px;color:var(--mute);margin:10px 2px 0}
+.bench{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:16px;margin-top:18px}
+.vc{display:grid;grid-template-columns:auto minmax(0,1fr);gap:20px;align-items:center}
+.vc .seven{--dw:clamp(44px,8vw,70px);padding:14px}
+.knobs{display:grid;gap:14px}
+.knobs label{display:grid;gap:6px;font-size:14px;color:var(--mute)}
+input[type=range]{padding:0;accent-color:var(--teal);width:100%}
+.readout{font:600 15px "IBM Plex Mono",monospace;color:var(--ink)}
+.leds{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;text-align:center}
+.leds span{display:block;width:26px;height:26px;margin:0 auto 6px;border-radius:50%;background:#4a1310}
+.leds small{font:500 12px "IBM Plex Mono",monospace;color:var(--mute);white-space:nowrap}
+@media(max-width:860px){.bench{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:520px){.vc{grid-template-columns:minmax(0,1fr);justify-items:center}.knobs{width:100%}}
+</style>
+<section id="simulador" class="band alt"><div class="wrap">
+<h2>Simulador: el circuito funcionando</h2>
+<p class="lede">Arriba, las señales como en un osciloscopio. Abajo, el contador virtual: gira C2 y cambia SW2, igual que en la protoboard.</p>
+<div class="ctrl">
+<label for="tb">Base de tiempo <select id="tb"></select></label>
+<button id="play" class="on" aria-pressed="true">Pausar</button>
+</div>
+<div class="scope"><div class="lbl">Osciloscopio virtual<span>CH1–CH5 · fósforo verde</span></div><div class="screen"><div class="fig"><canvas id="cv"></canvas></div></div></div>
+<p class="speed" id="speed"></p>
+<div class="bench">
+<div class="card"><h3>Contador virtual 00–99</h3><div class="vc"><div class="seven" id="simDisp" aria-live="off"></div>
+<div class="knobs"><label for="pot">Velocidad: capacitor variable C2 <span class="readout" id="potv"></span><input id="pot" type="range" min="10" max="100" step="0.1" value="15.1"></label>
+<div class="tabs" style="margin:0"><button id="ud" class="sw" aria-pressed="true"><span class="trk"><span></span></span><span id="udt">SW2 · cuenta hacia arriba</span></button><button id="rst">Reiniciar a 00</button></div></div></div>
+<p class="note">Con RA = 1,5 kΩ y RB = 47 kΩ, C2 cerca de 15 pF da 1 MHz y un número por segundo. Con C2 al máximo (100 pF) el 555 baja a unos 151 kHz y cada número dura casi 7 s.</p></div>
+<div class="card"><h3>LEDs en cada etapa</h3><div class="leds" id="leds"></div><p class="note">Las etapas rápidas se ven como luz fija; solo la de 1 Hz parpadea a la vista.</p></div>
+</div>
+</div></section>
+
+<style>
+.lab{background:linear-gradient(180deg,#0a1718,#0e1f20);color:#e4f0ee}
+.lab .lede{color:#a9c6c2}
+.shot{position:relative;margin:0;border-radius:16px;overflow:hidden;background:#000;cursor:zoom-in;box-shadow:0 20px 44px #0008}
+.shot img{display:block;width:100%;height:100%;object-fit:cover;transition:transform .5s ease}
+.shot:hover img{transform:scale(1.03)}
+.shot figcaption{position:absolute;left:0;right:0;bottom:0;padding:40px 20px 16px;background:linear-gradient(transparent,#000c);font-size:14px;color:#e8f3f1}
+.shot figcaption b{display:block;font-size:18px;color:#fff}
+.shot:focus-visible{outline:3px solid #ff3b2f;outline-offset:3px}
+.scopeimg{aspect-ratio:1600/738;margin:26px 0 18px}
+.inst{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.ins{background:#ffffff0d;border:1px solid #ffffff1f;border-radius:16px;overflow:hidden;display:flex;flex-direction:column}
+.ins .shot{border-radius:0;aspect-ratio:4/3;box-shadow:none}
+.ins div{padding:18px 20px 20px}
+.ins h3{color:#fff;margin-bottom:.3em}.ins .tag{color:#7fd3d0;font-size:14px;margin:0 0 10px}
+.ins dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;margin:12px 0 0;font-size:14px}
+.ins dt{color:#8fb0ac}.ins dd{margin:0}
+.ins p{font-size:15px;color:#c9dcd9}
+.proc{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:clamp(20px,3vw,40px);margin-top:36px;align-items:start}
+.proc .steps li{color:#d4e6e3}.proc .steps b{color:#fff}
+.warn{border-left:4px solid var(--led);background:#ff3b2f14;padding:12px 16px;border-radius:0 10px 10px 0;font-size:15px;color:#f3d9d6;margin-top:6px}
+.lb{position:fixed;inset:0;z-index:50;background:#030a0bf7;backdrop-filter:blur(6px);display:none;place-items:center;padding:4vw}
+.lb.open{display:grid}.lb img{max-width:100%;max-height:82vh;border-radius:10px}
+.lb p{color:#dfeeec;text-align:center;margin:12px auto 0}
+.lb button{position:absolute;top:14px;right:14px;background:#ffffff1f;color:#fff;border-color:#ffffff40}
+@media(max-width:900px){.inst{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.proc{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.inst{grid-template-columns:minmax(0,1fr)}.scopeimg{aspect-ratio:4/3}}
+</style>
+<section id="banco" class="band lab"><div class="wrap">
+<h2>El banco de pruebas</h2>
+<p class="lede">Los instrumentos del laboratorio con los que alimentamos, medimos y comprobamos cada etapa.</p>
+<figure class="shot scopeimg" tabindex="0" data-full="img/osciloscopio.jpg"><img src="img/osciloscopio.jpg" alt="Osciloscopio Hung Chang 5506 de 60 MHz con su pantalla de fósforo verde" loading="lazy"><figcaption><b>Osciloscopio Hung Chang 5506 · 60 MHz</b>Con él vemos la forma de onda de cada etapa y medimos su período.</figcaption></figure>
+<div class="inst">
+<article class="ins"><figure class="shot" tabindex="0" data-full="img/fuente.jpg"><img src="img/fuente.jpg" alt="Fuente de alimentación Lodestar regulada y variable" loading="lazy"></figure><div>
+<h3>Fuente Lodestar</h3><p class="tag">Alimentación de todo el circuito</p>
+<p>La ajustamos a 5,0 V en el rango de 0 a 12 V. Su medidor analógico sirve para vigilar la corriente: con el circuito bien armado, la aguja apenas se mueve.</p>
+<dl><dt>Salida</dt><dd>0–12 V y 12–24 V DC, 3 A</dd><dt>Entrada</dt><dd>115/230 V AC, 50/60 Hz</dd><dt>Protección</dt><dd>Sobrecarga y polaridad inversa</dd></dl></div></article>
+<article class="ins"><figure class="shot" tabindex="0" data-full="img/multimetro.jpg"><img src="img/multimetro.jpg" alt="Multímetro digital DT830B con puntas de prueba conectadas" loading="lazy"></figure><div>
+<h3>Multímetro DT830B</h3><p class="tag">Verificación de voltajes y conexiones</p>
+<p>Confirma los 5 V reales en los rieles de la protoboard (escala de 20 V DC) y ayuda a revisar resistencias y cables antes de energizar.</p>
+<dl><dt>Mide</dt><dd>V DC, V AC, A DC, Ω</dd><dt>Extras</dt><dd>Prueba de diodos y hFE</dd></dl></div></article>
+<article class="ins"><figure class="shot" tabindex="0" data-full="img/fuente-panel.jpg"><img src="img/fuente-panel.jpg" alt="Panel frontal de la fuente: medidor de aguja, bornes y selector de rango" loading="lazy"></figure><div>
+<h3>Panel de la fuente</h3><p class="tag">Medidor, bornes y selectores</p>
+<p>METER alterna entre voltios y amperios; RANGE elige 0–12 V o 12–24 V. El borne rojo es +5 V y el negro es GND del circuito.</p>
+<dl><dt>Medidor</dt><dd>Hasta 30 V y 3,5 A</dd><dt>Bornes</dt><dd>+ rojo, − negro</dd></dl></div></article>
+</div>
+<div class="proc">
+<div><h3 style="color:#fff">Antes de energizar el circuito</h3><p style="color:#a9c6c2">El 7414 es TTL y necesita entre 4,75 V y 5,25 V. Los CMOS 4029 y 4511 aceptan más voltaje, pero todo el circuito comparte la misma alimentación de 5 V.</p>
+<p class="warn">Nunca uses el rango de 12–24 V: el 7414 se daña por encima de 7 V.</p></div>
+<ol class="steps">
+<li><b>Prepara la fuente:</b> apagada, RANGE en 0–12 V y la perilla en LO.</li>
+<li><b>Ajusta sin carga:</b> enciéndela y sube la perilla hasta leer 5,0 V con el multímetro en 20 V DC; la aguja de la fuente no es precisa a ese valor.</li>
+<li><b>Conecta:</b> apaga, une el borne rojo al riel +5 V y el negro al riel GND de la protoboard.</li>
+<li><b>Vigila la corriente:</b> enciende con METER en AMP. Si la aguja sube de golpe, apaga y busca un corto.</li>
+<li><b>Mide etapa por etapa:</b> punta del osciloscopio en el pin 3 del 555, luego en la salida del 7414 y después en la salida de IC3, IC4 e IC5, en orden. Ajusta C2 hasta leer 1 MHz.</li></ol>
+</div>
+</div></section>
+<div class="lb" id="lb" role="dialog" aria-modal="true" aria-label="Foto ampliada"><button id="lbx">Cerrar</button><div><img id="lbi" alt=""><p id="lbt"></p></div></div>
+
+<style>
+.gs{display:grid;gap:6px;max-width:420px;margin-top:18px;font-size:14px;color:var(--mute)}.gs input{width:100%}
+.gloss{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:20px}
+.gloss div[hidden]{display:none}.gloss div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+.gloss b{display:block;margin-bottom:4px}.gloss p{margin:0;font-size:15px;color:var(--mute)}
+@media(max-width:900px){.gloss{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.gloss{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section id="glosario" class="band"><div class="wrap">
+<h2>Glosario técnico</h2>
+<p class="lede">Las palabras clave del proyecto, explicadas sin rodeos.</p>
+<label class="gs"><span>Buscar término</span><input id="gq" type="search" placeholder="Ej.: display, reloj, bus" autocomplete="off"></label>
+<div class="gloss" id="gloss"></div><p class="note" id="gnone" hidden>Ningún término coincide con la búsqueda.</p>
+</div></section>
+
+
+<style>
+.res td.pend{color:var(--mute);font-style:italic}
+.concl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:28px}
+@media(max-width:800px){.concl{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section id="resultados" class="band"><div class="wrap">
+<h2>Resultados: lo esperado frente a lo medido</h2>
+<p>Cada punto se verifica con el osciloscopio Hung Chang. La frecuencia se calcula desde la pantalla: <b>f = 1 / (divisiones de un período × TIME/DIV)</b>. La vuelta completa del contador se comprueba con un cronómetro.</p>
+<table class="stack res"><thead><tr><th>Punto de prueba</th><th class="n">Teórico</th><th class="n">Medido</th><th class="n">Error</th></tr></thead><tbody id="res"></tbody></table>
+<div class="concl">
+<div class="card"><h3>El 555 marca el tiempo</h3><p>Los DS8629 no agregan error: la exactitud del segundo depende solo del astable. Como RA, RB y C2 tienen tolerancia, el capacitor variable C2 sirve para calibrarlo.</p></div>
+<div class="card"><h3>La cascada multiplica</h3><p>Tres divisiones entre 100 dan 10⁶. Quitar una etapa haría que el display cambie 100 veces más rápido.</p></div>
+<div class="card"><h3>Del pulso al número</h3><p>El 4029 cuenta en BCD y el 4511 traduce ese código a segmentos: así un pulso eléctrico se convierte en un número legible.</p></div></div>
+</div></section>
+
+<style>
+.team{background:var(--deep);color:#e4f3f1}
+.team .grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-top:18px}
+.team .m{background:#ffffff12;border:1px solid #ffffff24;border-radius:16px;padding:20px;display:grid;gap:4px;align-content:start;transition:transform .25s ease,background .25s ease}.team .m:hover{transform:translateY(-3px);background:#ffffff1c}
+.team .m i{font:800 20px "Archivo",sans-serif;font-stretch:112%;font-style:normal;width:52px;height:52px;border-radius:50%;display:grid;place-items:center;margin-bottom:10px;color:#fff;background:radial-gradient(circle at 35% 30%,#ff6a5a,#c4261c);box-shadow:0 0 22px #ff3b2f55}
+.team .m:nth-child(2) i{background:radial-gradient(circle at 35% 30%,#5fe0d6,#00838a);box-shadow:0 0 22px #5fe0d655}.team .m:nth-child(3) i{background:radial-gradient(circle at 35% 30%,#ffb36b,#d9731f);box-shadow:0 0 22px #ff8a6a55}.team .m:nth-child(4) i{background:radial-gradient(circle at 35% 30%,#8fd0ff,#2f7fd0);box-shadow:0 0 22px #4fa3ff55}
+.team .m b{display:block;font-size:17px;line-height:1.25}.team .m span{color:#a8d2ce;font-size:15px}
+footer .top{color:#fff;text-decoration:none;font-weight:600}footer .top:hover{text-decoration:underline}
+footer{border-top:1px solid #ffffff24;margin-top:36px;padding-top:18px;font-size:14px;color:#a8d2ce;display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-between}
+@media(max-width:800px){.team .grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+<section id="equipo" class="band team"><div class="wrap">
+<h2>Equipo</h2>
+<p class="lede" style="color:#bfe0dd">Diseño, armado y verificación del Proyecto 2.</p><div class="grid"><div class="m"><i aria-hidden="true">AS</i><b>Anahi Nicole</b><span>Silva Mañuec</span></div><div class="m"><i aria-hidden="true">GG</i><b>Gabriel Joaquín Alexander</b><span>García Dávila</span></div><div class="m"><i aria-hidden="true">AC</i><b>Andre Gabriel</b><span>Cuevas Loza</span></div><div class="m"><i aria-hidden="true">IY</i><b>Ivan Ronaldo</b><span>Yujra Mamani</span></div></div>
+<footer><span>Taller Arduino · Proyecto 2 · Divisor de frecuencia 1 MHz → 1 Hz</span><span>Universidad Mayor de San Andrés · La Paz, Bolivia · 2026</span><a href="#top" class="top">Volver arriba ↑</a></footer>
+</div></section>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const fF=f=>f>=999.5e3?+(f/1e6).toPrecision(3)+" MHz":f>=999.5?+(f/1e3).toPrecision(3)+" kHz":f>=1?+f.toPrecision(3)+" Hz":+f.toPrecision(2)+" Hz";
+const fT=t=>t>=1?+t.toPrecision(3)+" s":t>=1e-3?+(t*1e3).toPrecision(3)+" ms":+(t*1e6).toPrecision(3)+" µs";
+
+/* 7 segmentos */
+const SG={a:[12,4,36,8],b:[48,12,8,36],c:[48,52,8,36],d:[12,88,36,8],e:[4,52,8,36],f:[4,12,8,36],g:[12,46,36,8]};
+const DG=["abcdef","bc","abged","abgcd","fgbc","afgcd","afgedc","abc","abcdefg","abcdfg"];
+const dig=n=>`<svg viewBox="0 0 60 100" aria-hidden="true"><g transform="skewX(-6) translate(8 0)">${Object.entries(SG).map(([k,r])=>`<rect x="${r[0]}" y="${r[1]}" width="${r[2]}" height="${r[3]}" rx="4" fill="${DG[n].includes(k)?"#ff3b2f":"#3a1512"}"${DG[n].includes(k)?' style="filter:drop-shadow(0 0 4px #ff3b2faa)"':""}/>`).join("")}</g></svg>`;
+const show=(el,n)=>{el.innerHTML=dig(Math.floor(n/10))+dig(n%10);el.setAttribute("aria-label","Display: "+String(n).padStart(2,"0"))};
+
+/* tabla teórica y resultados */
+const ET=[["Pin 3 del 555","Astable",1e6,"0,5 µs"],["Salida del 7414","Trigger de Schmitt",1e6,"0,5 µs"],["Salida de IC3","DS8629 ÷100",1e4,"50 µs"],["Salida de IC4","DS8629 ÷100",100,"5 ms"],["Salida de IC5","DS8629 ÷100",1,"0,5 s"],["CO del 4029 (IC6)","Acarreo unidades → decenas",.1,"—"]];
+const ve=f=>f>=50?"Luz fija":f>=1?"Parpadeo claro, 1 vez por segundo":"Un destello cada 10 s";
+$("tabla").innerHTML=ET.map(e=>`<tr><td><b>${e[0]}</b></td><td>${e[1]}</td><td class="n">${fF(e[2])}</td><td class="n">${fT(1/e[2])}</td><td class="n">${e[3]}</td><td>${ve(e[2])}</td></tr>`).join("");
+$("res").innerHTML=ET.slice(0,5).map(e=>`<tr><td>${e[0]} · ${e[1]}</td><td class="n">${fF(e[2])}</td><td class="n pend">por medir</td><td class="n pend">—</td></tr>`).join("")+`<tr><td>Vuelta completa 00 → 99 → 00</td><td class="n">100 s</td><td class="n pend">por medir</td><td class="n pend">—</td></tr>`;
+
+/* portada: ondas y pulsos */
+const WC=["#e8f4f2","#e8f4f2","#5fe0d6","#39b9c8","#ff8a6a","#ff8a6a","#ff6a5a"];
+document.querySelectorAll(".wave[data-w]").forEach((sv,i)=>{const w=sv.dataset.w;let d="";
+ if(w=="rc"){const c=10,u=100/c;d="M0 22";for(let k=0;k<c;k++){const x=k*u;d+=`L${x+u*.5-1.6} 22 Q${x+u*.5} 22 ${x+u*.5+.6} 6 L${x+u-1.6} 6 Q${x+u} 6 ${x+u+.6} 22`}}
+ else if(w.startsWith("sq")){const c=+w.slice(2),u=100/c;d="M0 22";for(let x=0;x<100-1e-6;x+=u){d+=`H${x+u/2}V6H${Math.min(100,x+u)}V22`}}
+ else if(w=="st"){d="M0 24";for(let k=0;k<7;k++)d+=`H${k*14.3+14.3}V${24-(k+1)*3}`}
+ else if(w=="bus"){[4,11,18,25].forEach((y,j)=>{d+=`M0 ${y}`;for(let x=0;x<100;x+=25)d+=(j+x/25)%2?`M${x+25} ${y}`:`H${x+25}`})}
+ sv.innerHTML=`<path d="${d}" stroke="${WC[i]}" style="color:${WC[i]}"/>`;});
+const PD=[.45,.45,.8,1.4,2.4,3.2,3.2];
+$("pulses").innerHTML=PD.map((d,i)=>`<span class="pulse" style="--a:${(i+.5)/8*100}%;--b:${(i+1.5)/8*100}%;--d:${d}s;--c:${WC[i+0]}"></span>`).join("");
+$("ladder").innerHTML=ET.map(e=>{const w=(Math.log10(e[2])+1.5)/7.5*100;return `<div class="rung"><span>${e[0]}</span><div class="track"><i style="--w:${w}%;--bs:${10000/w}%"></i></div><b>${fF(e[2])}</b></div>`}).join("");
+addEventListener("scroll",()=>{const h=document.documentElement;$("prog").style.width=(h.scrollTop/(h.scrollHeight-innerHeight)*100)+"%"},{passive:true});
+/* esquema interactivo */
+const CM={ra:["RA","Resistencia · 1,5 kΩ","Junto con RB y C2 fija la frecuencia del 555; por ella se carga el capacitor."],
+rb:["RB","Resistencia · 47 kΩ","Carga y descarga C2. Por ser mucho mayor que RA, el ciclo de trabajo queda cerca del 50 %."],
+c2:["C2","Capacitor variable · 100 pF","Es el control de velocidad: menos capacidad, más frecuencia. Cerca de 15 pF el 555 da 1 MHz."],
+c1:["C1","Capacitor · 0,05 µF","Estabiliza el pin 5 (CTRL) del 555 y evita que el ruido mueva los umbrales."],
+ic1:["IC1","Temporizador 555 · astable","Genera la señal de reloj de 1 MHz, el punto de partida de todo el circuito."],
+l1:["L1 + R1","LED indicador · 470 Ω","Muestra que el 555 está oscilando. A 1 MHz se ve encendido fijo."],
+ic2a:["IC2","7414 · compuerta 3→4","Trigger de Schmitt: deja flancos rápidos y limpios, que el DS8629 necesita para contar bien."],
+r2:["R2","Resistencia · 6,8 kΩ","Carga en la salida del primer Trigger de Schmitt, antes del acople al DS8629."],
+cc:["C3 · C4 · C5","Capacitores de acople · 1 nF","Pasan los flancos de una etapa a la siguiente y bloquean la componente continua."],
+rr:["R4 · R5 · R6","Resistencias · 150 kΩ","Polarizan la entrada de cada DS8629."],
+ds:["IC3 · IC4 · IC5","Prescaler DS8629 · ÷100","Cada uno divide entre 100: 1 MHz → 10 kHz → 100 Hz → 1 Hz."],
+ic2b:["IC2","7414 · compuerta 1→2","Limpia el pulso de 1 Hz antes de que llegue al reloj (CK) de los contadores."],
+ic6:["IC6","Contador 4029 · unidades","Cuenta de 0 a 9 con cada pulso de 1 Hz y avisa a IC7 por su acarreo (CO)."],
+ic7:["IC7","Contador 4029 · decenas","Avanza una vez cada 10 segundos, cuando IC6 completa su vuelta."],
+sw2:["SW2","Interruptor doble · U/D","Elige el sentido: hacia arriba (00 → 99) o hacia abajo (99 → 00) en los dos contadores a la vez."],
+ic8:["IC8 + SW1","Decodificador 4511 · unidades","Traduce el BCD de IC6 a los 7 segmentos de DIS1. SW1 actúa sobre su entrada LE."],
+ic9:["IC9","Decodificador 4511 · decenas","Traduce el BCD de IC7 a los 7 segmentos de DIS2."],
+dis:["DIS1 · DIS2","Displays de 7 segmentos","Muestran el número de 00 a 99. Aquí cuentan en vivo, igual que en la portada."],
+r8:["R8","Resistencia · 56 Ω","Limita la corriente del display de unidades, en su terminal común."],
+r9:["R9","Resistencia · 56 Ω","Limita la corriente del display de decenas, en su terminal común."]};
+const info=$("info");
+document.querySelectorAll(".sch .cmp").forEach(gp=>{const go=()=>{const c=CM[gp.dataset.k];if(!c)return;document.querySelectorAll(".sch .cmp").forEach(x=>x.classList.toggle("sel",x.dataset.k==gp.dataset.k));info.innerHTML=`<b>${c[0]}</b><span>${c[1]}</span><p>${c[2]}</p>`};
+ gp.addEventListener("click",go);gp.addEventListener("keydown",e=>{if(e.key=="Enter"||e.key==" "){e.preventDefault();go()}})});
+const dU=$("dU"),dD=$("dD");const segOnly=n=>dig(n).replace(/^<svg[^>]*>/,"").replace(/<\/svg>$/,"");
+const showS=n=>{dU.innerHTML=segOnly(n%10);dD.innerHTML=segOnly(Math.floor(n/10))};showS(0);
+/* glosario: búsqueda */
+const nrm=t=>t.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+$("gq").addEventListener("input",e=>{const q=nrm(e.target.value.trim());let n=0;$("gloss").querySelectorAll(":scope>div").forEach(d=>{const ok=!q||nrm(d.textContent).includes(q);d.hidden=!ok;if(ok)n++});$("gnone").hidden=n>0});
+/* revelado suave */
+document.documentElement.classList.add("js");
+const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add("in");io.unobserve(e.target)}}),{rootMargin:"0px 0px -8% 0px"});
+document.querySelectorAll(".card,.ins,.gloss>div,.schw,.scope,.stats,.board,.shot.scopeimg,.mos,.det article,.team .m").forEach(el=>{el.classList.add("rv");io.observe(el)});
+/* pinouts */
+const IC={
+"555":{t:"555 · Astable (generador de pulsos)",d:"Carga y descarga el capacitor C entre 1/3 y 2/3 de Vcc a través de R1 y R2; cada ciclo produce un pulso en la salida.",
+ L:[[1,"GND"],[2,"TRIG"],[3,"OUT"],[4,"RESET"]],R:[[8,"VCC"],[7,"DISCH"],[6,"THRES"],[5,"CTRL"]],hot:[1,2,3,4,5,6,7,8],
+ c:[["8 y 4","A +5 V (RESET desactivado)"],["1","A GND"],["7","Entre RA (1,5 kΩ, desde +5 V) y RB (47 kΩ)"],["6 y 2","Unidos a RB y al capacitor variable C2 (100 pF) hacia GND"],["5","C1 (0,05 µF) a GND, estabiliza el umbral"],["3","Salida: a la entrada del 7414 y al LED L1 con R1 (470 Ω)"],["Velocidad","Girar C2 cambia la frecuencia: menos pF, más rápido"]]},
+"7414":{t:"7414 · Trigger de Schmitt inversor",d:"Tiene seis inversores con histéresis: convierte flancos lentos o con ruido en transiciones limpias. Se usa una sola compuerta.",
+ L:[[1,"1A"],[2,"1Y"],[3,"2A"],[4,"2Y"],[5,"3A"],[6,"3Y"],[7,"GND"]],R:[[14,"VCC"],[13,"6A"],[12,"6Y"],[11,"5A"],[10,"5Y"],[9,"4A"],[8,"4Y"]],hot:[1,2,3,4,7,14],
+ c:[["14 / 7","+5 V / GND"],["3 → 4","Primera compuerta: recibe el pin 3 del 555 y entrega 1 MHz limpio a IC3"],["1 → 2","Segunda compuerta: limpia el 1 Hz de IC5 antes del reloj (CK) de los 4029"],["R2","6,8 kΩ en la salida hacia el primer DS8629"],["Libres","Entradas sin usar a GND para evitar oscilaciones"]]},
+"4029":{t:"4029 · Contador arriba/abajo (IC6 unidades, IC7 decenas)",d:"Cuenta en binario o en década, hacia arriba o hacia abajo. Dos unidades en cascada dan el rango 00–99.",
+ L:[[1,"PE"],[2,"Q4"],[3,"J4"],[4,"J1"],[5,"CI"],[6,"Q1"],[7,"CO"],[8,"VSS"]],R:[[16,"VDD"],[15,"CLK"],[14,"Q3"],[13,"J3"],[12,"J2"],[11,"Q2"],[10,"U/D"],[9,"B/D"]],hot:[1,2,5,6,7,8,9,10,11,14,15,16],
+ c:[["16 / 8","+5 V / GND"],["9 B/D","A GND: modo década (0 a 9)"],["10 U/D","A SW2 (interruptor doble, un polo por contador): alto sube, bajo baja"],["15 CLK","Pulso de 1 Hz, común a IC6 e IC7"],["5 CI","IC6 a GND; IC7 recibe el CO (pin 7) de IC6"],["1 PE","A GND (o a un pulsador para precargar)"],["Salidas","Q1 (6), Q2 (11), Q3 (14), Q4 (2) hacia A, B, C, D del 4511"]]},
+"DS8629":{t:"DS8629 · Prescaler ÷100 (IC3, IC4, IC5)",d:"Divide la frecuencia de entrada entre 100 en un solo integrado y trabaja hasta 120 MHz. Tres en cascada bajan 1 MHz a 1 Hz.",blk:true,
+ c:[["Entrada","Acoplada con un capacitor de 1 nF (C3, C4, C5) desde la etapa anterior"],["Polarización","R4, R5, R6 = 150 kΩ, una por etapa"],["IC3","1 MHz → 10 kHz"],["IC4","10 kHz → 100 Hz"],["IC5","100 Hz → 1 Hz, hacia la compuerta 1 → 2 del 7414"],["Alimentación","+5 V y GND, como todo el circuito"]]},
+"4511":{t:"4511 · Decodificador BCD a 7 segmentos (IC8, IC9)",d:"Recibe el número en BCD y enciende los segmentos a–g de un display de cátodo común.",
+ L:[[1,"B"],[2,"C"],[3,"LT"],[4,"BI"],[5,"LE"],[6,"D"],[7,"A"],[8,"VSS"]],R:[[16,"VDD"],[15,"f"],[14,"g"],[13,"a"],[12,"b"],[11,"c"],[10,"d"],[9,"e"]],hot:[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16],
+ c:[["16 / 8","+5 V / GND"],["7, 1, 2, 6","Entradas A, B, C, D desde Q1–Q4 del 4029"],["3 LT, 4 BI","A +5 V (prueba y apagado desactivados)"],["5 LE","En bajo el display sigue al contador; en la hoja, el de IC8 llega desde SW1"],["9–15","Segmentos a–g hacia DIS1 (IC8) o DIS2 (IC9)"],["R8, R9","56 Ω en el común de cada display hacia GND: limitan la corriente"]]}};
+const tabs=$("tabs");tabs.innerHTML=["555","7414","DS8629","4029","4511"].map(k=>`<button role="tab" data-k="${k}">${k}</button>`).join("");
+function pick(k){const x=IC[k];tabs.querySelectorAll("button").forEach(b=>{const o=b.dataset.k==k;b.classList.toggle("on",o);b.setAttribute("aria-selected",o)});$("icTitle").textContent=x.t;$("icDesc").textContent=x.d;$("icConn").innerHTML=x.c.map(c=>`<li><span>${c[0]}</span><div>${c[1]}</div></li>`).join("");
+ if(x.blk){$("ic").innerHTML=`<div class="flow"><div>1 MHz</div><i>C3 · 1 nF</i><b>IC3 ÷100</b><div>10 kHz</div><i>C4 · 1 nF</i><b>IC4 ÷100</b><div>100 Hz</div><i>C5 · 1 nF</i><b>IC5 ÷100</b><div>1 Hz</div></div>`;$("icNote").textContent="Cascada de prescalers, según la hoja de diseño.";return}
+ const H=new Set(x.hot),n=x.L.length;
+ let h=`<div class="body" style="grid-row:1/${n+1}">${k}</div>`;
+ x.L.forEach((p,i)=>h+=`<div class="p l${H.has(p[0])?" hot":""}" style="grid-row:${i+1}">${p[1]} <b>${p[0]}</b></div>`);
+ x.R.forEach((p,i)=>h+=`<div class="p r${H.has(p[0])?" hot":""}" style="grid-row:${i+1}"><b>${p[0]}</b> ${p[1]}</div>`);
+ $("ic").innerHTML=h;$("icNote").textContent="Vista superior, muesca arriba. "+(n*2)+" pines.";}
+tabs.addEventListener("click",e=>{const b=e.target.closest("button");if(b)pick(b.dataset.k)});pick("555");
+
+/* calculadora 555 */
+function calc(){const r1=+$("r1").value*1e3,r2=+$("r2").value*1e3,c=+$("cc").value*1e-12;
+ if(!(r1>0&&r2>0&&c>0)){$("out").innerHTML='<div class="big"><b>—</b><span>Escribe valores mayores que cero</span></div>';return}
+ const f=1.44/((r1+2*r2)*c),fo=f/1e6,du=(r1+r2)/(r1+2*r2)*100;
+ $("out").innerHTML=`<div class="big"><b>${fF(f)}</b><span>frecuencia del 555</span></div><div><b>${fT(1/f)}</b><span>período</span></div><div><b>${du.toFixed(1).replace(".",",")} %</b><span>ciclo de trabajo</span></div><div><b>${fF(fo)}</b><span>salida tras ÷10⁶</span></div><div><b>${fT(1/fo)}</b><span>cada número del display</span></div><div><b>${fT(100/fo)}</b><span>vuelta 00 → 99</span></div><div><b>${(1.44/((r1+2*r2)*1e6)*1e12).toFixed(1).replace(".",",")} pF</b><span>C2 exacto para 1 MHz</span></div>`;}
+["r1","r2","cc"].forEach(i=>$(i).addEventListener("input",calc));
+$("pre1").addEventListener("click",()=>{$("r1").value=1.5;$("r2").value=47;$("cc").value=15.1;calc()});
+$("pre2").addEventListener("click",()=>{$("r1").value=1.5;$("r2").value=47;$("cc").value=100;calc()});calc();
+
+const BOM=[["IC1","Temporizador","555"],["IC2","Trigger de Schmitt inversor","7414"],["IC3, IC4, IC5","Prescaler ÷100","DS8629"],["IC6, IC7","Contador arriba/abajo","4029"],["IC8, IC9","Decodificador BCD a 7 segmentos","4511"],["C1","Capacitor","0,05 µF"],["C2","Capacitor variable (velocidad)","100 pF"],["C3, C4, C5","Capacitores de acople","1 nF"],["RA","Resistencia","1,5 kΩ"],["RB","Resistencia","47 kΩ"],["R1","Resistencia del LED","470 Ω"],["R2","Resistencia","6,8 kΩ"],["R4, R5, R6","Resistencias","150 kΩ"],["R8, R9","Resistencias de los displays","56 Ω"],["L1","LED indicador","—"],["SW1","Interruptor","simple"],["SW2","Interruptor (sentido de conteo)","doble"],["DIS1, DIS2","Display de 7 segmentos","cátodo común"]];
+$("bom").innerHTML=BOM.map(b=>`<tr><td>${b[0]}</td><td>${b[1]}</td><td>${b[2]}</td></tr>`).join("");
+/* glosario y galería */
+const GL=[["Protoboard","Tablero con cientos de agujeros conectados por dentro para armar circuitos sin soldar."],["Circuito integrado (IC)","Pastilla negra con patitas que contiene miles de transistores para una tarea concreta: generar pulsos, contar o encender números."],["Oscilador astable","El metrónomo del sistema: cambia solo entre encendido y apagado y crea pulsos repetitivos."],["Señal de reloj (clock)","Señal que salta entre 0 V y un nivel alto, marcando el ritmo al que avanza el circuito."],["Trigger de Schmitt","Circuito que limpia la señal para que los cambios entre bajo y alto sean firmes, sin falsos saltos por ruido."],["Divisor de frecuencia","Etapa que reduce la rapidez de los pulsos: ÷100 significa que de cada 100 pulsos que entran sale 1. Aquí lo hace el DS8629."],["Contador binario / BCD","Lleva la cuenta de pulsos en código binario; en BCD, cada dígito decimal usa 4 bits. El 4029 además elige el sentido (U/D)."],["Decodificador 4511","Traductor que toma el código del contador y decide qué segmentos encender para formar cada número."],["Display de 7 segmentos","Pantalla con forma de 8 dividida en siete luces que, combinadas, forman los dígitos del 0 al 9."],["Bus","Conjunto de líneas que viajan juntas llevando los bits de un número de un bloque a otro."],["Fuente regulada de CD","Equipo que convierte la corriente del enchufe en corriente continua estable y segura para el circuito."],["Osciloscopio","Instrumento que dibuja cómo cambia el voltaje en el tiempo y deja ver pulsos invisibles a simple vista."]];
+$("gloss").innerHTML=GL.map(g=>`<div><b>${g[0]}</b><p>${g[1]}</p></div>`).join("");
+
+
+/* osciloscopio */
+const cv=$("cv"),cx=cv.getContext("2d"),tbS=$("tb");
+const TB=[2e-6,200e-6,20e-3,2,20];
+tbS.innerHTML=TB.map((t,i)=>`<option value="${i}"${i==1?" selected":""}>${fT(t)} en pantalla</option>`).join("");
+let play=true,tSim=0,last=performance.now(),W=0,H=0,f555=1e6;
+const COL=["#b6ffd6","#8dffbf","#8dffbf","#8dffbf","#ffd27a"];
+const TR=()=>[["555 + 7414",f555,.5,1],["IC3 · DS8629",f555/100,.5,1],["IC4 · DS8629",f555/1e4,.5,1],["IC5 · DS8629",f555/1e6,.5,1],["CO de IC6",f555/1e7,0,.9]];
+function size(){const r=cv.getBoundingClientRect(),d=devicePixelRatio||1;W=r.width;H=r.height;cv.width=W*d;cv.height=H*d;cx.setTransform(d,0,0,d,0,0)}
+const ro=new ResizeObserver(size);ro.observe(cv);
+function draw(){const win=TB[+tbS.value],nar=W<520,gut=nar?70:150,pw=W-gut-10,tr=TR(),rh=H/tr.length;
+ cx.clearRect(0,0,W,H);cx.shadowBlur=0;cx.strokeStyle="#1d4630";cx.lineWidth=1;
+ for(let i=0;i<=10;i++){const x=gut+pw*i/10;cx.beginPath();cx.moveTo(x+.5,0);cx.lineTo(x+.5,H);cx.stroke()}
+ for(let k=1;k<tr.length;k++){cx.beginPath();cx.moveTo(gut,rh*k+.5);cx.lineTo(gut+pw,rh*k+.5);cx.stroke()}
+ cx.strokeStyle="#2f6b49";const xm=gut+pw/2;for(let y=0;y<H;y+=H/40){cx.beginPath();cx.moveTo(xm-3,y);cx.lineTo(xm+3,y);cx.stroke()}
+ tr.forEach((e,k)=>{const f=e[1],T=1/f,y0=rh*k,hi=y0+rh*.24,lo=y0+rh*.76,h0=e[2],h1=e[3],t0=tSim,xs=t=>gut+(t-t0)/win*pw;
+  cx.shadowBlur=0;cx.fillStyle="#7fd6a3";cx.font=(nar?"11px":"13px")+" 'IBM Plex Sans',sans-serif";cx.textBaseline="middle";
+  cx.fillText(nar?fF(f):e[0]+" · "+fF(f),6,y0+rh/2);
+  cx.strokeStyle=COL[k];cx.fillStyle=COL[k];cx.lineWidth=2;cx.shadowColor="#3dff8f";cx.shadowBlur=9;
+  if(pw*T/win<4){cx.shadowBlur=0;cx.globalAlpha=.2;cx.fillRect(gut,hi,pw,lo-hi);cx.globalAlpha=1;if(!nar){cx.fillStyle="#c9ffe0";cx.font="12px 'IBM Plex Sans',sans-serif";cx.fillText("demasiado rápida para esta escala",gut+10,y0+rh/2)}return}
+  const lv=t=>{const fr=((t%T)+T)%T/T;return fr>=h0&&fr<h1?hi:lo};
+  cx.beginPath();cx.moveTo(gut,lv(t0));
+  for(let n=Math.floor(t0/T)-1;n*T<t0+win;n++){for(const [t,a,b] of [[(n+h0)*T,lo,hi],[(n+h1)*T,hi,lo]]){if(t<=t0||t>=t0+win)continue;const x=xs(t);cx.lineTo(x,a);cx.lineTo(x,b)}}
+  cx.lineTo(gut+pw,lv(t0+win));cx.stroke();});}
+function spd(){const w=TB[+tbS.value],v=Math.min(1,w/4);$("speed").textContent=v>=1?"Velocidad: tiempo real.":"Cámara lenta: cada segundo en pantalla equivale a "+fT(v)+" del circuito real."}
+tbS.addEventListener("change",spd);spd();
+const pb=$("play");pb.addEventListener("click",()=>{play=!play;pb.textContent=play?"Pausar":"Reanudar";pb.classList.toggle("on",play);pb.setAttribute("aria-pressed",play)});
+
+/* contador virtual y LEDs */
+let cnt=0,acc=0,up=true,hc=0,hacc=0;const hd=$("heroDisp"),sd=$("simDisp");show(hd,0);show(sd,0);
+const pot=$("pot");function setPot(){f555=1.44/(95.5e3*pot.value*1e-12);$("potv").textContent="C2 = "+String(pot.value).replace(".",",")+" pF → "+fF(f555)+" → "+fF(f555/1e6)}
+pot.addEventListener("input",setPot);setPot();
+const ud=$("ud");ud.addEventListener("click",()=>{up=!up;$("udt").textContent="SW2 · cuenta hacia "+(up?"arriba":"abajo");ud.setAttribute("aria-pressed",up)});
+$("rst").addEventListener("click",()=>{cnt=0;acc=0;show(sd,0)});
+const LD=[["1 MHz",0],["10 kHz",1],["100 Hz",2],["1 Hz",3]];
+$("leds").innerHTML=LD.map(l=>`<div><span></span><small>${l[0]}</small></div>`).join("");
+const leds=[...$("leds").querySelectorAll("span")];let tl=0;
+function tick(now){const dt=Math.min(.25,(now-last)/1000);last=now;tl+=dt;
+ if(play)tSim+=dt*Math.min(1,TB[+tbS.value]/4);
+ if(W)draw();
+ hacc+=dt;if(hacc>=1){hacc-=1;hc=(hc+1)%100;show(hd,hc);showS(hc)}
+ acc+=dt*f555/1e6;let ch=false;while(acc>=1){acc-=1;cnt=(cnt+(up?1:99))%100;ch=true}if(ch)show(sd,cnt);
+ LD.forEach((l,k)=>{const f=f555/100**k;const b=f>=50?.62:((tl*f)%1)>=.5?1:0;leds[k].style.background=b?`rgba(255,59,47,${b})`:"#4a1310";leds[k].style.boxShadow=b>.8?"0 0 18px 6px #ff3b2f88":"none"});
+ requestAnimationFrame(tick);}
+
+/* fotos ampliables */
+const lb=$("lb"),lbi=$("lbi"),lbt=$("lbt");
+const openLb=f=>{const im=f.querySelector("img");lbi.src=f.dataset.full;lbi.alt=im.alt;lbt.textContent=im.alt;lb.classList.add("open");$("lbx").focus()};
+const closeLb=()=>lb.classList.remove("open");
+document.querySelectorAll(".shot").forEach(f=>{f.addEventListener("click",()=>openLb(f));f.addEventListener("keydown",e=>{if(e.key=="Enter"||e.key==" "){e.preventDefault();openLb(f)}})});
+lb.addEventListener("click",e=>{if(e.target==lb||e.target.id=="lbx")closeLb()});
+addEventListener("keydown",e=>{if(e.key=="Escape")closeLb()});
+requestAnimationFrame(tick);
+}
+</script>
+</body>
+</html>
